@@ -41,3 +41,7 @@ cp config.example.json config.json   # then fill in your own values
 | `diskNames` | Names to show for mount points; others show their folder name |
 
 The Omarchy logo is a trademark, so it is not included. To use it as the menu bar icon, download `omarchy-logo.svg` from [omarchy.org/brand](https://omarchy.org/brand/) into this folder before you build. Otherwise the icon is an "O".
+
+## Licence
+
+[MIT](LICENSE)
