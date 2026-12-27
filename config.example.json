@@ -1,0 +1,7 @@
+{
+  "sshHost": "user@omarchy.example.ts.net",
+  "displayProbeAddress": "100.64.0.1",
+  "diskNames": {
+    "/mnt/photos": "Photos"
+  }
+}

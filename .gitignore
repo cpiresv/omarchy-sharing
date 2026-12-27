@@ -1,0 +1,8 @@
+# Private settings of this machine
+config.json
+
+# Trademark, not ours to publish
+omarchy-logo.svg
+
+.DS_Store
+__pycache__/
