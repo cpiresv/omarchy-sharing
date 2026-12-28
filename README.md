@@ -3,7 +3,8 @@
 A small macOS menu bar app for a Mac that works next to an [Omarchy](https://omarchy.org) machine.
 
 - **Sharing switch:** turns mouse, keyboard, audio, microphone and clipboard sharing on or off together.
-- **Resource monitor:** shows the CPU, GPU, memory, network, free storage and busiest services of Omarchy and of any other Linux machine you add.
+- **Resource monitor:** shows the CPU, GPU, memory, network, free storage and busiest services of Omarchy and of any other Linux machine you add, side by side.
+- **Screen sharing:** a button on each machine opens its screen in your remote desktop app.
 
 This is an unofficial personal project. It is not affiliated with Omarchy.
 
@@ -41,6 +42,7 @@ cp config.example.json config.json   # then fill in your own values
 | `machines[].name` | Name to show |
 | `machines[].sshHost` | SSH address |
 | `machines[].diskNames` | Names to show for mount points; others show their folder name |
+| `machines[].screenSharing` | Optional link that the button opens, for example `rustdesk://` and the RustDesk ID or address, or `vnc://` and the address |
 
 The Omarchy logo is a trademark, so it is not included. To use it as the menu bar icon, download `omarchy-logo.svg` from [omarchy.org/brand](https://omarchy.org/brand/) into this folder before you build. Otherwise the icon is an "O".
 

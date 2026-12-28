@@ -6,7 +6,8 @@
       "sshHost": "user@omarchy.example.ts.net",
       "diskNames": {
         "/mnt/photos": "Photos"
-      }
+      },
+      "screenSharing": "rustdesk://100.64.0.1"
     }
   ]
 }

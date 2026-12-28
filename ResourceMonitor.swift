@@ -97,6 +97,7 @@ final class ResourceMonitor {
 @MainActor
 final class ResourceView: NSStackView {
     let machine: Config.Machine
+    var openScreenSharing: (URL) -> Void = { _ in }
     private let cpu = MeterRow("CPU", warning: 80, critical: 95)
     private let memory = MeterRow("Memory", warning: 80, critical: 92)
     private let gpu = MeterRow("GPU", warning: 80, critical: 95)
@@ -111,6 +112,15 @@ final class ResourceView: NSStackView {
         super.init(frame: .zero)
         let title = NSTextField(labelWithString: machine.name)
         title.font = .systemFont(ofSize: 13, weight: .semibold)
+        let header = NSStackView()
+        header.addView(title, in: .leading)
+        if machine.screenSharing != nil {
+            let button = NSButton(title: "Screen sharing", target: self, action: #selector(startScreenSharing))
+            button.controlSize = .small
+            button.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
+            button.setAccessibilityLabel("Screen sharing with \(machine.name)")
+            header.addView(button, in: .trailing)
+        }
         message.font = .systemFont(ofSize: 11)
         message.textColor = .secondaryLabelColor
 
@@ -119,7 +129,7 @@ final class ResourceView: NSStackView {
             stack.alignment = .leading
             stack.spacing = 6
         }
-        addFullWidth([title, message, readings], to: self)
+        addFullWidth([header, message, readings], to: self)
         addFullWidth([cpu, memory, gpu, network, heading("Free storage"), disks, heading("Busiest now"), services], to: readings)
         readings.setCustomSpacing(12, after: network)
         readings.setCustomSpacing(12, after: disks)
@@ -127,6 +137,10 @@ final class ResourceView: NSStackView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func startScreenSharing() {
+        if let link = machine.screenSharing { openScreenSharing(link) }
+    }
 
     /// Keeps the previous readings on screen, dimmed, until fresh ones arrive.
     func showConnecting() { showMessage("Connecting to \(machine.name)…") }

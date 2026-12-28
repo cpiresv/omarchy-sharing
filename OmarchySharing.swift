@@ -8,6 +8,8 @@ struct Config: Decodable {
         let name: String
         let sshHost: String
         let diskNames: [String: String]
+        /// The link that opens screen sharing. Without it there is no button.
+        let screenSharing: URL?
     }
 
     let displayProbeAddress: String
@@ -133,28 +135,56 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         status.font = .systemFont(ofSize: 11)
         status.textColor = .secondaryLabelColor
 
-        let sections = resources.flatMap { view in
-            let separator = NSBox()
-            separator.boxType = .separator
-            return [separator, view]
+        let header = NSStackView()
+        header.addView(title, in: .leading)
+        header.addView(toggle, in: .trailing)
+
+        let separator = NSBox()
+        separator.boxType = .separator
+
+        let machines = NSStackView()
+        machines.alignment = .top
+        machines.spacing = 27
+        for view in resources {
+            view.openScreenSharing = { [weak self] link in
+                self?.popover.performClose(nil)
+                NSWorkspace.shared.open(link)
+            }
+            machines.addArrangedSubview(view)
+            view.widthAnchor.constraint(equalToConstant: 274).isActive = true
         }
 
-        let stack = NSStackView(views: [title, toggle, status] + sections)
+        let stack = NSStackView(views: [header, status, separator, machines])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         container.addSubview(stack)
+        // As a view inside the row, a divider keeps the row from growing when readings arrive.
+        for view in resources.dropFirst() {
+            let divider = NSBox()
+            divider.boxType = .separator
+            divider.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(divider)
+            NSLayoutConstraint.activate([
+                divider.widthAnchor.constraint(equalToConstant: 1),
+                divider.trailingAnchor.constraint(equalTo: view.leadingAnchor, constant: -13),
+                divider.topAnchor.constraint(equalTo: machines.topAnchor),
+                divider.bottomAnchor.constraint(equalTo: machines.bottomAnchor),
+            ])
+        }
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 13),
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 13),
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -13),
             stack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -13),
-            container.widthAnchor.constraint(equalToConstant: 300),
+            header.widthAnchor.constraint(equalTo: stack.widthAnchor),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            toggle.widthAnchor.constraint(equalTo: stack.widthAnchor),
-        ] + sections.map { $0.widthAnchor.constraint(equalTo: stack.widthAnchor) })
+            separator.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            machines.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            toggle.widthAnchor.constraint(equalToConstant: 120),
+        ])
         let controller = NSViewController()
         controller.view = container
         popover.contentViewController = controller
@@ -175,8 +205,8 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func fitPopover() {
-        status.preferredMaxLayoutWidth = 274
         container.layoutSubtreeIfNeeded()
+        status.preferredMaxLayoutWidth = status.frame.width
         let size = container.fittingSize
         if popover.contentSize != size { popover.contentSize = size }
     }
