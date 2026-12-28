@@ -3,15 +3,15 @@
 A small macOS menu bar app for a Mac that works next to an [Omarchy](https://omarchy.org) machine.
 
 - **Sharing switch:** turns mouse, keyboard, audio, microphone and clipboard sharing on or off together.
-- **Resource monitor:** shows Omarchy's CPU, GPU, memory, network, free storage and busiest services.
+- **Resource monitor:** shows the CPU, GPU, memory, network, free storage and busiest services of Omarchy and of any other Linux machine you add.
 
 This is an unofficial personal project. It is not affiliated with Omarchy.
 
 ## Resource monitor
 
-The app runs `resource-stats.py` on Omarchy over SSH and reads one line of JSON about every 2 seconds. It connects only while the panel is open, and it installs nothing on Omarchy.
+The app runs `resource-stats.py` on each machine over SSH and reads one line of JSON about every 2 seconds. It connects only while the panel is open, and it installs nothing on the machines.
 
-Omarchy needs Python 3. GPU readings need an NVIDIA card with `nvidia-smi`, and CPU temperature needs the Intel `coretemp` sensor; without them the app leaves those readings out. Container names need a user who can run `docker ps`.
+Each machine needs Python 3. GPU readings need an NVIDIA card with `nvidia-smi` or an AMD card, and CPU temperature needs the Intel `coretemp` or AMD `k10temp` sensor; without them the app leaves those readings out. Container names need a user who can run `docker ps`.
 
 ## Sharing switch
 
@@ -25,7 +25,7 @@ Without them, use only the resource monitor and leave the switch alone.
 
 ## Install
 
-You need the Xcode command line tools and key-based SSH access to Omarchy.
+You need the Xcode command line tools and key-based SSH access to each machine.
 
 ```sh
 cp config.example.json config.json   # then fill in your own values
@@ -36,9 +36,11 @@ cp config.example.json config.json   # then fill in your own values
 
 | Setting | Meaning |
 | --- | --- |
-| `sshHost` | SSH address of Omarchy |
 | `displayProbeAddress` | IP address where `display-probe.py` listens |
-| `diskNames` | Names to show for mount points; others show their folder name |
+| `machines` | Machines to monitor, in the order they are shown |
+| `machines[].name` | Name to show |
+| `machines[].sshHost` | SSH address |
+| `machines[].diskNames` | Names to show for mount points; others show their folder name |
 
 The Omarchy logo is a trademark, so it is not included. To use it as the menu bar icon, download `omarchy-logo.svg` from [omarchy.org/brand](https://omarchy.org/brand/) into this folder before you build. Otherwise the icon is an "O".
 

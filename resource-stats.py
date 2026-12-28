@@ -1,4 +1,4 @@
-"""Runs on Omarchy over SSH and prints one JSON line of resource use every 2 seconds.
+"""Runs on a monitored machine over SSH and prints one JSON line of resource use every 2 seconds.
 
 It ends by itself when the app closes the connection.
 """
@@ -24,12 +24,22 @@ def cpu_times():
     return busy, busy + idle + iowait
 
 
-def cpu_temperature():
-    for name in os.listdir("/sys/class/hwmon"):
-        folder = f"/sys/class/hwmon/{name}"
-        if read(f"{folder}/name").strip() == "coretemp":
-            return int(read(f"{folder}/temp1_input")) / 1000
+def sensor(*names):
+    """The folder of the first hardware sensor with one of these names."""
+    for entry in os.listdir("/sys/class/hwmon"):
+        folder = f"/sys/class/hwmon/{entry}"
+        if read(f"{folder}/name").strip() in names:
+            return folder
     return None
+
+
+def temperature(folder):
+    return int(read(f"{folder}/temp1_input")) / 1000
+
+
+def cpu_temperature():
+    folder = sensor("coretemp", "k10temp")  # Intel, AMD
+    return temperature(folder) if folder else None
 
 
 def memory():
@@ -41,12 +51,24 @@ def memory():
 
 
 def gpu():
+    return nvidia_gpu() or amd_gpu()
+
+
+def amd_gpu():
+    folder = sensor("amdgpu")
+    try:
+        return folder and {"percent": int(read(f"{folder}/device/gpu_busy_percent")), "temperature": temperature(folder)}
+    except (OSError, ValueError):
+        return None
+
+
+def nvidia_gpu():
     try:
         output = subprocess.run(
             ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=3, check=True).stdout
-        used, temperature = map(float, output.splitlines()[0].split(","))
-        return {"percent": used, "temperature": temperature}
+        used, degrees = map(float, output.splitlines()[0].split(","))
+        return {"percent": used, "temperature": degrees}
     except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         return None
 
@@ -65,7 +87,7 @@ def disks():
     for line in read("/proc/mounts").splitlines():
         device, mount = line.split()[:2]
         # A disk can be mounted several times; "/" is the one to name.
-        if device.startswith("/dev/") and mount != "/boot" and (device not in mounts or mount == "/"):
+        if device.startswith("/dev/") and mount not in ("/boot", "/efi") and (device not in mounts or mount == "/"):
             mounts[device] = mount
     result = []
     for mount in mounts.values():
