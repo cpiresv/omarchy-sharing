@@ -16,19 +16,21 @@ struct ResourceSample: Decodable {
     let busiest: [Service]
 }
 
-/// Streams resource use from Omarchy over one SSH connection. Nothing runs between stop() and start().
+/// Streams resource use from one machine over one SSH connection. Nothing runs between stop() and start().
 @MainActor
 final class ResourceMonitor {
     enum Update { case sample(ResourceSample), unreachable }
 
     private let script: URL
+    private let sshHost: String
     private let onUpdate: (Update) -> Void
     private var process: Process?
     private var timer: Timer?
     private var lastSign = Date()
 
-    init(script: URL, onUpdate: @escaping (Update) -> Void) {
+    init(script: URL, sshHost: String, onUpdate: @escaping (Update) -> Void) {
         self.script = script
+        self.sshHost = sshHost
         self.onUpdate = onUpdate
     }
 
@@ -63,7 +65,7 @@ final class ResourceMonitor {
         let ssh = Process()
         let output = Pipe()
         ssh.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
-        ssh.arguments = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", Config.shared.sshHost, "exec python3 -I -u -"]
+        ssh.arguments = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", sshHost, "exec python3 -I -u -"]
         ssh.standardOutput = output
         ssh.standardError = FileHandle.nullDevice
         lastSign = Date()
@@ -71,12 +73,12 @@ final class ResourceMonitor {
             ssh.standardInput = try FileHandle(forReadingFrom: script)
             try ssh.run()
         } catch {
-            NSLog("Omarchy resource monitor failed: %@", error.localizedDescription)
+            NSLog("Resource monitor for %@ failed: %@", sshHost, error.localizedDescription)
             return
         }
         process = ssh
 
-        Task { [weak self] in
+        Task { [weak self, sshHost] in
             do {
                 for try await line in output.fileHandleForReading.bytes.lines {
                     let sample = try JSONDecoder().decode(ResourceSample.self, from: Data(line.utf8))
@@ -85,26 +87,30 @@ final class ResourceMonitor {
                     self.onUpdate(.sample(sample))
                 }
             } catch {
-                NSLog("Omarchy resource monitor failed: %@", error.localizedDescription)
+                NSLog("Resource monitor for %@ failed: %@", sshHost, error.localizedDescription)
             }
         }
     }
 }
 
-/// The resource section of the popover.
+/// The section of the popover that shows one machine.
 @MainActor
 final class ResourceView: NSStackView {
+    let machine: Config.Machine
     private let cpu = MeterRow("CPU", warning: 80, critical: 95)
     private let memory = MeterRow("Memory", warning: 80, critical: 92)
     private let gpu = MeterRow("GPU", warning: 80, critical: 95)
     private let network = TextRow("Network")
     private let disks = NSStackView()
     private let services = NSStackView()
-    private let message = NSTextField(labelWithString: "Connecting to Omarchy…")
+    private let message = NSTextField(labelWithString: "")
     private let readings = NSStackView()
 
-    init() {
+    init(_ machine: Config.Machine) {
+        self.machine = machine
         super.init(frame: .zero)
+        let title = NSTextField(labelWithString: machine.name)
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
         message.font = .systemFont(ofSize: 11)
         message.textColor = .secondaryLabelColor
 
@@ -113,7 +119,7 @@ final class ResourceView: NSStackView {
             stack.alignment = .leading
             stack.spacing = 6
         }
-        addFullWidth([message, readings], to: self)
+        addFullWidth([title, message, readings], to: self)
         addFullWidth([cpu, memory, gpu, network, heading("Free storage"), disks, heading("Busiest now"), services], to: readings)
         readings.setCustomSpacing(12, after: network)
         readings.setCustomSpacing(12, after: disks)
@@ -123,8 +129,8 @@ final class ResourceView: NSStackView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// Keeps the previous readings on screen, dimmed, until fresh ones arrive.
-    func showConnecting() { showMessage("Connecting to Omarchy…") }
-    func showUnreachable() { showMessage("Can’t reach Omarchy. Retrying…") }
+    func showConnecting() { showMessage("Connecting to \(machine.name)…") }
+    func showUnreachable() { showMessage("Can’t reach \(machine.name). Retrying…") }
 
     private func showMessage(_ text: String) {
         message.stringValue = text
@@ -145,7 +151,7 @@ final class ResourceView: NSStackView {
         network.set("↓ \(Self.size(sample.network.down))/s   ↑ \(Self.size(sample.network.up))/s")
 
         replaceRows(of: disks, with: sample.disks.map { disk in
-            let row = MeterRow(Self.diskName(disk.mount), warning: 90, critical: 97)
+            let row = MeterRow(diskName(disk.mount), warning: 90, critical: 97)
             row.set(percent: disk.used / (disk.used + disk.free) * 100, value: Self.size(disk.free))
             return row
         })
@@ -178,8 +184,8 @@ final class ResourceView: NSStackView {
         return "\(percent(reading.percent))   \(Int(temperature.rounded())) °C"
     }
 
-    private static func diskName(_ mount: String) -> String {
-        if let name = Config.shared.diskNames[mount] { return name }
+    private func diskName(_ mount: String) -> String {
+        if let name = machine.diskNames[mount] { return name }
         return mount == "/" ? "System" : URL(fileURLWithPath: mount).lastPathComponent
     }
 

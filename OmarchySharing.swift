@@ -3,9 +3,15 @@ import Darwin
 
 /// The settings in config.json, which build.sh copies into the app.
 struct Config: Decodable {
-    let sshHost: String
+    /// A machine whose resource use is shown.
+    struct Machine: Decodable {
+        let name: String
+        let sshHost: String
+        let diskNames: [String: String]
+    }
+
     let displayProbeAddress: String
-    let diskNames: [String: String]
+    let machines: [Machine]
 
     static let shared: Config = {
         guard let url = Bundle.main.url(forResource: "config", withExtension: "json") else {
@@ -90,8 +96,8 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var retryAfter = Date.distantPast
     private var timer: Timer?
     private let container = NSView()
-    private let resources = ResourceView()
-    private var monitor: ResourceMonitor?
+    private let resources = Config.shared.machines.map { ResourceView($0) }
+    private var monitors: [ResourceMonitor] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         configure()
@@ -127,10 +133,13 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         status.font = .systemFont(ofSize: 11)
         status.textColor = .secondaryLabelColor
 
-        let separator = NSBox()
-        separator.boxType = .separator
+        let sections = resources.flatMap { view in
+            let separator = NSBox()
+            separator.boxType = .separator
+            return [separator, view]
+        }
 
-        let stack = NSStackView(views: [title, toggle, status, separator, resources])
+        let stack = NSStackView(views: [title, toggle, status] + sections)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
@@ -143,11 +152,9 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -13),
             stack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -13),
             container.widthAnchor.constraint(equalToConstant: 300),
-            separator.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            resources.widthAnchor.constraint(equalTo: stack.widthAnchor),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor),
             toggle.widthAnchor.constraint(equalTo: stack.widthAnchor),
-        ])
+        ] + sections.map { $0.widthAnchor.constraint(equalTo: stack.widthAnchor) })
         let controller = NSViewController()
         controller.view = container
         popover.contentViewController = controller
@@ -155,13 +162,14 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.delegate = self
 
         if let script = Bundle.main.url(forResource: "resource-stats", withExtension: "py") {
-            monitor = ResourceMonitor(script: script) { [weak self] update in
-                guard let self else { return }
-                switch update {
-                case .sample(let sample): self.resources.show(sample)
-                case .unreachable: self.resources.showUnreachable()
+            monitors = resources.map { view in
+                ResourceMonitor(script: script, sshHost: view.machine.sshHost) { [weak self] update in
+                    switch update {
+                    case .sample(let sample): view.show(sample)
+                    case .unreachable: view.showUnreachable()
+                    }
+                    self?.fitPopover()
                 }
-                self.fitPopover()
             }
         }
     }
@@ -173,14 +181,14 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if popover.contentSize != size { popover.contentSize = size }
     }
 
-    // The monitor runs only while the popover is open.
+    // The monitors run only while the popover is open.
     func popoverWillShow(_ notification: Notification) {
-        resources.showConnecting()
-        monitor?.start()
+        resources.forEach { $0.showConnecting() }
+        monitors.forEach { $0.start() }
     }
 
     func popoverDidClose(_ notification: Notification) {
-        monitor?.stop()
+        monitors.forEach { $0.stop() }
     }
 
     @objc private func showPopover() {
